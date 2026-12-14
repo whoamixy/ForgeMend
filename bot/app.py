@@ -27,7 +27,8 @@ from aiogram.types import ErrorEvent
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
 from bot import strings, ui
-from config import settings
+from config import is_admin, settings
+from services import admin_config
 from handlers import admin, callbacks, commands, documents
 from middlewares.logging import StructuredLoggingMiddleware
 from middlewares.throttling import SlidingWindowRateLimitMiddleware
@@ -39,6 +40,38 @@ from utils.session import SessionStore
 
 async def health_handler(request: web.Request) -> web.Response:
     return web.json_response({"status": "ok"})
+
+
+class MaintenanceMiddleware:
+    """When maintenance mode is on (Remote config > maintenance.enabled), non-admin users may only use a
+    small allow-list of commands; everything else is stopped with the maintenance message. Admins are unaffected."""
+
+    ALLOWED = {"/start", "/menu", "/help", "/myid", "/settings"}
+
+    async def __call__(self, handler, message, data):
+        if not admin_config.is_maintenance():
+            return await handler(message, data)
+        user = message.from_user
+        if user and is_admin(user.id):
+            return await handler(message, data)
+        cmd = (message.text or "").strip().split()
+        if cmd and cmd[0].lower() in self.ALLOWED:
+            return await handler(message, data)
+        try:
+            await message.answer(admin_config.maintenance_message())
+        except Exception:
+            pass
+        return  # stop propagation
+
+
+async def _refresh_admin_config() -> None:
+    """Periodically pull published config/flags from the admin panel so changes show up without a restart."""
+    while True:
+        await asyncio.sleep(10)
+        try:
+            await admin_config.refresh()
+        except Exception:
+            pass
 
 
 def log_startup_report() -> None:
@@ -58,6 +91,7 @@ def build_dispatcher(bot: Bot) -> Dispatcher:
 
     dp.update.middleware(StructuredLoggingMiddleware())
     dp.message.middleware(SlidingWindowRateLimitMiddleware(settings.rate_limit_requests, settings.rate_limit_window_seconds))
+    dp.message.middleware(MaintenanceMiddleware())
     dp.callback_query.middleware(
         SlidingWindowRateLimitMiddleware(settings.rate_limit_requests * 2, settings.rate_limit_window_seconds))
     dp.include_router(commands.router)
@@ -111,6 +145,13 @@ async def main() -> int:
         await bot.session.close()
         return 1
     log.info("Authorized as @%s", me.username)
+
+    # Pull published remote config/flags from the admin panel (no-op if ADMIN_PANEL_URL is unset).
+    try:
+        await admin_config.refresh()
+    except Exception as exc:
+        log.warning("Could not reach the admin panel config endpoint: %s", exc)
+    asyncio.create_task(_refresh_admin_config())
 
     dp = build_dispatcher(bot)
     app = web.Application()

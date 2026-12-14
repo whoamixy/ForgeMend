@@ -43,3 +43,11 @@ Without a volume Railway's disk is ephemeral and the change is lost on redeploy;
 pip install -r requirements.txt -r requirements-dev.txt
 pytest -q
 ```
+
+## Admin panel
+
+An optional web admin panel lives in [`melodia-admin/`](melodia-admin/): a vanilla-JS UI plus a Node.js API
+core. It runs as a **separate Node service** that shares the filesystem with this bot. See
+[`melodia-admin/INTEGRATION.md`](melodia-admin/INTEGRATION.md) for how it is wired, its environment variables,
+and the (honest) gaps — notably that ForgeMend has no database or user table, so the panel's store is a JSON
+file and the user/billing screens are empty until such data exists.
