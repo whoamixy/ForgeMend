@@ -9,6 +9,7 @@ from bot import menus, strings, ui
 from config import is_admin, settings
 from handlers.flows import run_ai_generation
 from services import config_store
+from services import admin_config
 from services.ai_service import PROVIDERS, check_providers
 from services.apk_builder import ApkBuilderService
 from utils.formatters import format_duration
@@ -23,8 +24,16 @@ from utils.ui import (
 router = Router()
 STARTED = time.monotonic()
 
-def welcome_text() -> str:
-    return (f"🚀 <b>{strings.APP_NAME}</b> — {strings.TAGLINE}\n{ui.SEP}\n{strings.PICK_ACTION}")
+def welcome_text(name: str | None = None) -> str:
+    # The admin panel can override this text; {name}/{brand}/{tagline} are filled at send time.
+    tpl = admin_config.get_text("text.welcome")
+    if not tpl:
+        return (f"🚀 <b>{strings.APP_NAME}</b> — {strings.TAGLINE}\n{ui.SEP}\n{strings.PICK_ACTION}")
+    return (
+        tpl.replace("{name}", ui.escape_html(name or ""))
+        .replace("{brand}", ui.escape_html(admin_config.brand()))
+        .replace("{tagline}", ui.escape_html(admin_config.tagline()))
+    )
 
 
 def help_text() -> str:
@@ -52,13 +61,15 @@ def _setting_reply(session, err, ok_msg: str) -> str:
 @router.message(CommandStart())
 async def cmd_start(message: Message, sessions: SessionStore) -> None:
     sessions.reset(message.from_user.id)
-    await send_with_animation(message.bot, message, welcome_text(), reply_markup=menus.main_menu())
+    name = message.from_user.first_name if message.from_user else ""
+    await send_with_animation(message.bot, message, welcome_text(name), reply_markup=menus.main_menu())
 
 
 @router.message(Command("menu"))
 async def cmd_menu(message: Message, sessions: SessionStore) -> None:
     sessions.get(message.from_user.id).mode = None
-    await send_with_animation(message.bot, message, welcome_text(), reply_markup=menus.main_menu())
+    name = message.from_user.first_name if message.from_user else ""
+    await send_with_animation(message.bot, message, welcome_text(name), reply_markup=menus.main_menu())
 
 
 @router.message(Command("help"))
@@ -75,6 +86,12 @@ async def cmd_settings(message: Message, sessions: SessionStore) -> None:
 @router.message(Command("build"))
 async def cmd_build(message: Message, command: CommandObject, sessions: SessionStore) -> None:
     s = sessions.get(message.from_user.id)
+    if not is_admin(message.from_user.id) and admin_config.get_flag("features.apk_build", True) is False:
+        await message.answer(
+            ui.screen(ui.I_WARN, strings.T_APK, "APK builds are temporarily disabled by the admin."),
+            reply_markup=back_menu(),
+        )
+        return
     if command.args and command.args.strip():
         err = s.set_name(command.args)
         if err:
