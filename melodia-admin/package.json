@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server/integration.js",
     "start:demo": "node server/server.js",
-    "test": "node --test \"tests/*.test.js\"",
+    "test": "node --test tests/*.test.js",
     "test:builtin": "node --test tests/unit.test.js tests/api.test.js",
     "e2e": "node tests/e2e.mjs"
   },
