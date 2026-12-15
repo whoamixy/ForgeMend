@@ -33,7 +33,9 @@ test('createRelease: content-only is recorded; code goes through a GitHub branch
   const calls = [];
   const fetchImpl = async (url, opts) => {
     calls.push({ url, method: opts.method, body: opts.body ? JSON.parse(opts.body) : undefined });
-    if (url.endsWith('/git/ref/heads/main')) return jsonResp(200, { object: { sha: 'BASESHA' } });
+    // Match any /git/ref/heads/<branch> URL. In CI, GITHUB_REF is the full ref
+    // (e.g. refs/heads/fix/ci-workflow-main-yml), so the branch segment is not "main".
+    if (/\/git\/ref\/heads\//.test(url)) return jsonResp(200, { object: { sha: 'BASESHA' } });
     if (url.endsWith('/git/refs')) return jsonResp(201, {});
     if (url.endsWith('/contents/LICENSE')) return jsonResp(404, {});
     if (url.endsWith('/pulls') && opts.method === 'POST') return jsonResp(201, { html_url: 'https://github.com/pr/1', number: 7 });
