@@ -37,6 +37,20 @@ Runtime changes are saved to `$RAILWAY_VOLUME_MOUNT_PATH/forgemend_config.json` 
 Without a volume Railway's disk is ephemeral and the change is lost on redeploy; set the variable in Railway as well.
 `BOT_TOKEN` is not changeable from chat. Stored secrets are plaintext on the volume (file mode 600).
 
+## Welcome flow
+
+`/start` and `/menu` send a clean, premium-styled welcome (built in `bot/inbox.py`): ForgeMend branding,
+blockquote list of actions, typing indicator, best-effort 👀 reaction on the user's message, and a styled
+message as the fallback. If a silent H.264 loop is dropped at `assets/forgemend_welcome.mp4` (or `assets/melodia_welcome.mp4`),
+`/start` sends it as an animation instead — Telegram plays the silent loop so the brand animates; otherwise it
+sends the styled message. No animation currently ships in the repo, so every install gets the styled welcome.
+
+Optionally the admin panel can override the welcome caption (`text.welcome` with `{name}`/`{brand}`/`{tagline}`);
+it wins over the built-in caption when set.
+
+The provided design-language pure module (`app/bot/ui.py`) is pinned by `tests/test_inbox_ui.py` (16 tests);
+it is intentionally not wired into the APK/codegen flows, which keep their existing screens.
+
 ## Development
 
 ```bash

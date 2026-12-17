@@ -23,7 +23,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramUnauthorizedError
-from aiogram.types import ErrorEvent
+from aiogram.types import BotCommand, ErrorEvent
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
 from bot import strings, ui
@@ -72,6 +72,19 @@ async def _refresh_admin_config() -> None:
             await admin_config.refresh()
         except Exception:
             pass
+
+
+# Bot command menu registered once at startup (default scope). Kept short and user-facing.
+BOT_COMMANDS = [
+    BotCommand(command="start", description="Start the main menu"),
+    BotCommand(command="menu", description="Main menu"),
+    BotCommand(command="ai", description="Generate code"),
+    BotCommand(command="build", description="Build an APK"),
+    BotCommand(command="settings", description="App settings"),
+    BotCommand(command="status", description="Diagnostics (admin)"),
+    BotCommand(command="help", description="Help"),
+    BotCommand(command="myid", description="Your Telegram id"),
+]
 
 
 def log_startup_report() -> None:
@@ -145,6 +158,12 @@ async def main() -> int:
         await bot.session.close()
         return 1
     log.info("Authorized as @%s", me.username)
+
+    try:
+        await bot.set_my_commands(BOT_COMMANDS)
+        log.info("Registered %d bot commands", len(BOT_COMMANDS))
+    except Exception as exc:
+        log.warning("Could not register bot commands (non-fatal): %s", exc)
 
     # Pull published remote config/flags from the admin panel (no-op if ADMIN_PANEL_URL is unset).
     try:
