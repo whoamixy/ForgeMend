@@ -5,7 +5,7 @@ from aiogram import Router
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import Message
 
-from bot import menus, strings, ui
+from bot import inbox, menus, strings, ui
 from config import is_admin, settings
 from handlers.flows import run_ai_generation
 from services import config_store
@@ -25,15 +25,20 @@ router = Router()
 STARTED = time.monotonic()
 
 def welcome_text(name: str | None = None) -> str:
-    # The admin panel can override this text; {name}/{brand}/{tagline} are filled at send time.
+    """The /start and /menu welcome text.
+
+    Panel override (text.welcome) wins when set — {name}/{brand}/{tagline} are filled at send time.
+    Otherwise the built-in premium styled welcome for ForgeMend is used. Either way the text is
+    escaped and bounded before it reaches Telegram.
+    """
     tpl = admin_config.get_text("text.welcome")
-    if not tpl:
-        return (f"🚀 <b>{strings.APP_NAME}</b> — {strings.TAGLINE}\n{ui.SEP}\n{strings.PICK_ACTION}")
-    return (
-        tpl.replace("{name}", ui.escape_html(name or ""))
-        .replace("{brand}", ui.escape_html(admin_config.brand()))
-        .replace("{tagline}", ui.escape_html(admin_config.tagline()))
-    )
+    if tpl:
+        return (
+            tpl.replace("{name}", ui.escape_html(name or ""))
+            .replace("{brand}", ui.escape_html(admin_config.brand()))
+            .replace("{tagline}", ui.escape_html(admin_config.tagline()))
+        )
+    return inbox.welcome_caption(brand=admin_config.brand(), tagline=admin_config.tagline())
 
 
 def help_text() -> str:
@@ -62,14 +67,14 @@ def _setting_reply(session, err, ok_msg: str) -> str:
 async def cmd_start(message: Message, sessions: SessionStore) -> None:
     sessions.reset(message.from_user.id)
     name = message.from_user.first_name if message.from_user else ""
-    await send_with_animation(message.bot, message, welcome_text(name), reply_markup=menus.main_menu())
+    await inbox.send_welcome(message.bot, message, welcome_text(name), menus.main_menu())
 
 
 @router.message(Command("menu"))
 async def cmd_menu(message: Message, sessions: SessionStore) -> None:
     sessions.get(message.from_user.id).mode = None
     name = message.from_user.first_name if message.from_user else ""
-    await send_with_animation(message.bot, message, welcome_text(name), reply_markup=menus.main_menu())
+    await inbox.send_welcome(message.bot, message, welcome_text(name), menus.main_menu())
 
 
 @router.message(Command("help"))
